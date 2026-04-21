@@ -1,0 +1,131 @@
+- name: Clear all existing repo files
+  ansible.builtin.file:
+    path: /etc/yum.repos.d/
+    state: absent
+  become: true
+  tags: ["clear-repos"]
+  when: ansible_distribution == 'CentOS'
+
+# Recreate the yum repo directory
+- name: Ensure /etc/yum.repos.d/ exists
+  ansible.builtin.file:
+    path: /etc/yum.repos.d/
+    state: directory
+    mode: '0755'
+  become: true
+  when: ansible_distribution == 'CentOS'
+
+- name: Add the Alma el7 base repo
+  ansible.builtin.get_url:
+    url: https://el7.repo.almalinux.org/centos/CentOS-Base.repo
+    dest: /etc/yum.repos.d/CentOS-Base.repo
+    mode: '0755'
+  become: true
+  tags: ["clear-repos"]
+  when: ansible_distribution == 'CentOS'
+  
+- name: Clean yum cache
+  ansible.builtin.command: yum clean all
+  changed_when: false
+  become: true
+
+- name: Upgrade all packages
+  ansible.builtin.yum:
+    name: '*'
+    state: latest
+  become: true
+
+- name: Reboot the machine and wait for it to come back
+  ansible.builtin.reboot:
+    reboot_timeout: 300  # Maximum seconds to wait (default 600)
+  become: true
+
+- name: Install the elevate rpm from remote repo
+  ansible.builtin.yum:
+    name: http://repo.almalinux.org/elevate/elevate-release-latest-el7.noarch.rpm
+    state: present
+  become: true
+  when: ansible_distribution == 'CentOS'
+
+# Fix requests package to work around ValueError charset-normalizer issue with leapp
+- name: Install requests 2.11.1
+  ansible.builtin.pip:
+    name: requests
+    version: 2.11.1
+    executable: pip2.7
+    extra_args: --ignore-installed
+    state: forcereinstall
+  become: true
+  when: ansible_distribution == 'CentOS'
+
+- name: Install a list of packages
+  ansible.builtin.yum:
+    name:
+      - leapp-upgrade
+      - leapp-data-almalinux
+    state: present
+  become: true
+  when: ansible_distribution == 'CentOS'
+
+##### Run remediations before preupgrade #####
+- name: Import answer required leapp questions tasks
+  ansible.builtin.copy:
+    src: answerfile.userchoices 
+    dest: /var/log/leapp/answerfile.userchoices
+    owner: root
+    group: root
+    mode: '0644'
+  become: true
+  when: ansible_distribution == 'CentOS'
+
+- name: Remove incompatible kernel module
+  community.general.modprobe:
+    name: pata_acpi
+    state: absent
+  become: true
+  when: ansible_distribution == 'CentOS'
+  
+- name: Blacklist incompatible kernel module
+  community.general.modprobe:
+    name: pata_acpi
+    state: absent
+  become: true
+  when: ansible_distribution == 'CentOS'
+
+- name: Specify sshd PermitRootLogin policy
+  ansible.builtin.lineinfile:
+    path: /etc/ssh/sshd_config
+    regexp: "^.*PermitRootLogin"
+    line: "PermitRootLogin prohibit-password"
+    state: present
+  become: true
+  when: ansible_distribution == 'CentOS'
+      
+###### END REMEDIATIONS ######
+
+- name: Execute the preupgrade script
+  ansible.builtin.command: leapp preupgrade
+  become: true
+  tags: [ 'leapp', 'preupgrade' ]
+
+- name: Execute the upgrade script
+  ansible.builtin.command: leapp upgrade
+  become: true
+  tags: [ 'leapp', 'upgrade' ]
+
+- name: Reboot the machine and wait for it to come back
+  ansible.builtin.reboot:
+    reboot_timeout: 12000  # Maximum seconds to wait (default 600)
+  become: true
+
+- name: Update ansible_distribution since leapp upgrade should change it
+  ansible.builtin.setup:
+    filter:
+      - 'ansible_distribution'
+
+- name: Install proper Docker, not podman
+  ansible.builtin.import_tasks: install_docker.yml
+  become: true
+  tags: [ 'docker' ]
+  when: ansible_distribution == 'AlmaLinux'
+

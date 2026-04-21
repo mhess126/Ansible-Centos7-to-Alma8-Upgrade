@@ -1,0 +1,6 @@
+---
+- import_playbook: predictable_nics.yml
+- name: Upgrade from Centos7 to Alma 8
+  hosts: all
+  roles:
+    - common

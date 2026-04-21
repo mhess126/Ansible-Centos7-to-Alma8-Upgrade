@@ -1,0 +1,35 @@
+# Ansible transient files
+*.retry
+*.log
+.ansible/
+.ansible_cache/
+
+# Local/User-specific configuration
+ansible.cfg
+local_inventory
+hosts
+hosts.ini
+
+# Secrets (if not using ansible-vault)
+*.vault
+secrets.yml
+
+# Collections installed via ansible-galaxy
+# (Recommended: track requirements.yml instead of the actual code)
+collections/
+!roles/my_custom_role/
+
+# Molecule testing artifacts
+.molecule/
+molecule/$SCENARIO/inventory
+
+# Python-specific artifacts
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.venv/
+env/
+.pytest_cache/
+.tox/
+
